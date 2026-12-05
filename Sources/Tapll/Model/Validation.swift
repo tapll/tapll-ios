@@ -97,6 +97,17 @@ enum Validation {
         }
     }
 
+    /// A stored set brought back inside the contract. Up to 0.7.0 `identify` checked only the incoming traits,
+    /// so merging could store 9+ and every batch carrying them was refused (400 at `identity.traits`).
+    /// Invalid entries go; past the limit the alphabetically first keys stay — the order they arrived in
+    /// was never stored. `nil` when nothing is left.
+    static func clamp(traits: [String: String]?) -> [String: String]? {
+        guard let traits else { return nil }
+        let valid = traits.filter { !$0.key.isEmpty && $0.key.count <= Limits.traitKeyMaxLength && $0.value.count <= Limits.traitValueMaxLength }
+        let kept = valid.sorted { $0.key < $1.key }.prefix(Limits.maxTraits)
+        return kept.isEmpty ? nil : Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0.value) })
+    }
+
     static func validate(userId: String) throws {
         if userId.isEmpty || userId.count > Limits.userIdMaxLength { throw ValidationError.userIdTooLong }
     }

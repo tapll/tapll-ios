@@ -81,7 +81,7 @@ struct KeychainIdentityStore: IdentityStore {
 
     private func readTraits() -> [String: String]? {
         guard let raw = read(traitsKey), let data = raw.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode([String: String].self, from: data)
+        return Validation.clamp(traits: try? JSONDecoder().decode([String: String].self, from: data))
     }
 
     private func query(_ account: String, service: String? = nil) -> [String: Any] {

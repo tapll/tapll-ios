@@ -57,7 +57,8 @@ Tapll.handleDeepLink(url)                                            // from onO
 ```
 
 Traits describe the person, so the panel can head a profile with a name instead of an id. Up to 8 keys,
-values ≤ 256 characters, merged key by key across calls; `reset()` forgets them with the user id. They are
+values ≤ 256 characters, merged key by key across calls (the limit counts the merged set; `Tapll.removeTraits(["old"])`
+frees room); `reset()` forgets them with the user id. They are
 stored as sent — an app that puts an email or a name here is collecting that data and must declare it in
 its own App Privacy answers, which the SDK cannot do on its behalf.
 

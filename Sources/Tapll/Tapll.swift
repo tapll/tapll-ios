@@ -116,7 +116,8 @@ public enum Tapll {
     /// Attach your own user id after login, optionally with traits describing the person —
     /// `name`, `email`, `plan`. The panel shows them instead of a raw id, and they are merged
     /// key by key across calls, so `identify(userId:traits:["plan": "pro"])` later does not erase
-    /// an email sent earlier. Up to 8 traits, values ≤ 256 characters.
+    /// an email sent earlier. Up to 8 traits in the merged set, values ≤ 256 characters; a call that would
+    /// go past 8 is ignored with a warning — free room with `removeTraits(_:)`.
     ///
     /// Traits are stored as sent. An app that puts an email or a name here is collecting that data
     /// and has to say so in its own App Privacy answers — the SDK cannot declare it for you.
@@ -124,6 +125,13 @@ public enum Tapll {
     public static func identify(userId: String, traits: [String: String] = [:]) {
         guard let p = shared?.pipeline else { return }
         Task { await p.identify(userId: userId, traits: traits) }
+    }
+
+    /// Forgets trait keys sent earlier, making room under the 8-trait limit. Traits already sent stay on
+    /// the person in the panel; this only stops sending them.
+    public static func removeTraits(_ keys: [String]) {
+        guard let p = shared?.pipeline else { return }
+        Task { await p.removeTraits(keys) }
     }
 
     /// Logout: forgets the user id and starts a new session. The install id is kept. Safe to call when nobody is

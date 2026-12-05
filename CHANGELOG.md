@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0
+
+### Fixed
+- Traits limits (8 keys, key ≤ 40, value ≤ 256 characters) now apply to the merged set. Before, `identify`
+  checked only the traits passed in that call, so merging across calls could store 9 or more, and the server
+  refused every batch carrying them (`400`, schema at `identity.traits`) — crash reports included. A call that
+  would go past the limit is ignored with a warning, and a set already stored over the limit is trimmed to the
+  contract when read (invalid entries dropped, then the alphabetically first 8 keys kept).
+
+### Added
+- `Tapll.removeTraits(_:)` forgets trait keys on this device to make room. Traits the server already merged
+  into the person stay there.
+
 ## 0.7.0
 
 ### Added
