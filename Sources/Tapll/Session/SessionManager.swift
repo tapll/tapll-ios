@@ -18,6 +18,9 @@ struct SessionSnapshot: Codable, Equatable, Sendable {
     var sessionId: String
     var startedAt: Int64
     var lastActivityAt: Int64
+    /// `$session_end` already went out (on background) and nothing happened since; any later touch clears it,
+    /// so the rotation does not send a second end unless the session was reopened in between.
+    var endSent: Bool? = nil
 }
 
 /// Session rules mirror the server (`SESSION_TIMEOUT_MS` in packages/domain): a session ends after 30 minutes
@@ -60,6 +63,13 @@ struct SessionManager: Sendable {
         current = started
         persist()
         return .rotated(ended: ended, started: started)
+    }
+
+    /// Called after `$session_end` is enqueued for the live session (background).
+    mutating func markEndSent() {
+        guard current != nil else { return }
+        current?.endSent = true
+        persist()
     }
 
     /// Forced rotation (reset()/identify change).

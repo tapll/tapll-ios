@@ -136,7 +136,7 @@ actor EventPipeline {
         case .continued(let id): sid = id
         case .rotated(let ended, let started):
             sid = started.sessionId
-            if let ended { pre.append(system(.sessionEnd, sessionId: ended.sessionId, at: ended.lastActivityAt)) }
+            if let ended, let end = sessionEnd(ended) { pre.append(end) }
         }
         switch outcome {
         case .firstOpen(let reinstall):
@@ -155,7 +155,12 @@ actor EventPipeline {
     func didEnterBackground() async {
         ensurePrepared()
         guard !optedOut, analyticsCollectionEnabled else { return }
-        if case .continued(let sid) = session.touch() { push(system(.background, sessionId: sid)) }
+        let sid = liveSessionId()
+        push(system(.background, sessionId: sid))
+        // Ended now rather than at the next launch (which may be hours away or never). A return within
+        // the timeout keeps this session id, and the server reopens the session on its next event.
+        if let cur = session.current, let end = sessionEnd(cur) { push(end) }
+        session.markEndSent()
         timer?.cancel(); timer = nil
         await flush()
     }
@@ -166,7 +171,7 @@ actor EventPipeline {
         switch session.touch() {
         case .continued(let sid): push(system(.foreground, sessionId: sid))
         case .rotated(let ended, let started):
-            if let ended { push(system(.sessionEnd, sessionId: ended.sessionId, at: ended.lastActivityAt)) }
+            if let ended, let end = sessionEnd(ended) { push(end) }
             push(system(.sessionStart, sessionId: started.sessionId, at: started.startedAt))
         }
         startTimer()
@@ -176,7 +181,7 @@ actor EventPipeline {
     func willTerminate() async {
         ensurePrepared()
         guard !optedOut, analyticsCollectionEnabled, let cur = session.current else { return }
-        push(system(.sessionEnd, sessionId: cur.sessionId))
+        if let end = sessionEnd(cur, at: nowMs()) { push(end) }
         await flush()
     }
 
@@ -336,7 +341,7 @@ actor EventPipeline {
         identity.traits = nil
         identityStore.save(identity)
         if case .rotated(let ended, let started) = session.rotate() {
-            if let ended { push(system(.sessionEnd, sessionId: ended.sessionId)) }
+            if let ended, let end = sessionEnd(ended, at: nowMs()) { push(end) }
             push(system(.sessionStart, sessionId: started.sessionId, at: started.startedAt))
         }
     }
@@ -491,10 +496,18 @@ actor EventPipeline {
         switch session.touch() {
         case .continued(let id): return id
         case .rotated(let ended, let started):
-            if let ended { push(system(.sessionEnd, sessionId: ended.sessionId, at: ended.lastActivityAt)) }
+            if let ended, let end = sessionEnd(ended) { push(end) }
             push(system(.sessionStart, sessionId: started.sessionId, at: started.startedAt))
             return started.sessionId
         }
+    }
+
+    /// `$session_end` for `snap`, timestamped at its last activity unless `at` says otherwise; `nil` when one
+    /// already went out on background and the session saw nothing since.
+    private func sessionEnd(_ snap: SessionSnapshot, at: Int64? = nil) -> Event? {
+        guard snap.endSent != true else { return nil }
+        let t = at ?? snap.lastActivityAt
+        return system(.sessionEnd, sessionId: snap.sessionId, at: t, properties: ["duration_ms": .number(Double(max(0, t - snap.startedAt)))])
     }
 
     private func system(_ kind: AutoEvent, sessionId: String, at: Int64? = nil, screen: String? = nil, properties: [String: PropertyValue]? = nil) -> Event {
