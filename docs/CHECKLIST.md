@@ -137,6 +137,12 @@ Reguły, których nie łamiemy:
   w Keychain obok id, kasowane przez `reset()` i `optOut()`. Zapisujemy je tak, jak przyszły — decyzję
   „to jest PII i deklarujemy je w App Privacy" podejmuje aplikacja, nie SDK. Serwer scala tak samo
   (`json_patch`) i kasuje traits, gdy retencja usunie ostatnią sesję instalacji.
+- [x] limity traits dotyczą **zbioru po scaleniu**, nie tylko tego, co przyszło w wywołaniu: `identify`, które
+  przekroczyłoby 8 kluczy, jest ignorowane z ostrzeżeniem (nic się nie zmienia). Do 0.7.0 sprawdzany był tylko
+  argument, więc instalacje uzbierały 9+ traits i serwer odrzucał każdą paczkę (400 schema, `identity.traits`;
+  Boardly, crashe). Zbiór odczytany z Keychaina jest przycinany do kontraktu (`Validation.clamp`: niepoprawne
+  wpisy precz, ponad limit zostają alfabetycznie pierwsze klucze — kolejność dodania nie była zapisywana).
+  `Tapll.removeTraits(_:)` zwalnia miejsce lokalnie; na serwerze scalone traits zostają (0.8.0)
 - [x] `optOut()` czyści kolejkę, tożsamość i sesję; `optIn()` przywraca zbieranie
 - [x] start z `analyticsCollectionEnabled = false` **nie kasuje** Keychaina: znaczy „zgoda jeszcze nieznana",
   a dopiero odpowiedź aplikacji (`true` wznawia ten sam `install_id`, `false` kasuje) rozstrzyga. Do 0.3.2

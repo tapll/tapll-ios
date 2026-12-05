@@ -298,19 +298,29 @@ actor EventPipeline {
             logger.log(.warning, "identify() ignored: project is strict_anonymous")
             return
         }
+        // Merged, not replaced: an app that identifies on launch with an email and later adds a
+        // plan must not drop the email. The server merges the same way, key by key. The limits apply
+        // to the merged set, because that is what every batch carries.
+        let merged = (identity.traits ?? [:]).merging(traits) { _, new in new }
         do {
             try Validation.validate(userId: userId)
-            try Validation.validate(traits: traits)
+            try Validation.validate(traits: merged)
         } catch {
-            logger.log(.warning, "identify() ignored: \(error)")
+            logger.log(.warning, "identify() ignored: \(error) (remove traits with Tapll.removeTraits)")
             return
         }
         identity.userId = userId
-        // Merged, not replaced: an app that identifies on launch with an email and later adds a
-        // plan must not drop the email. The server merges the same way, key by key.
-        if !traits.isEmpty {
-            identity.traits = (identity.traits ?? [:]).merging(traits) { _, new in new }
-        }
+        if !merged.isEmpty { identity.traits = merged }
+        identityStore.save(identity)
+    }
+
+    /// Forgets the given trait keys on this device; unknown keys are ignored. Traits the server already
+    /// merged into the person stay there.
+    func removeTraits(_ keys: [String]) {
+        ensurePrepared()
+        guard var traits = identity.traits else { return }
+        for key in keys { traits[key] = nil }
+        identity.traits = traits.isEmpty ? nil : traits
         identityStore.save(identity)
     }
 

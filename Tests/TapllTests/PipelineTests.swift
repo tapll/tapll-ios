@@ -413,6 +413,43 @@ final class PipelineTests: XCTestCase {
         XCTAssertEqual(identity.traits, ["email": "ada@example.com"], "a rejected call changes nothing")
     }
 
+    func testTraitLimitAppliesToTheMergedSet() async throws {
+        let transport = StubTransport()
+        let p = Fixtures.pipeline(transport: transport)
+        await p.start(hadPersistentIdentity: false)
+        let full = Dictionary(uniqueKeysWithValues: (0..<Limits.maxTraits).map { ("k\($0)", "v") })
+        await p.identify(userId: "u-1", traits: full)
+        await p.identify(userId: "u-1", traits: ["k0": "updated"])
+        await p.identify(userId: "u-1", traits: ["ninth": "v"])
+        var identity = await p.currentIdentity
+        XCTAssertEqual(identity.traits?.count, Limits.maxTraits, "a call that would make 9 is ignored")
+        XCTAssertEqual(identity.traits?["k0"], "updated", "updating a key already in the set still works")
+
+        await p.removeTraits(["k1", "missing"])
+        await p.identify(userId: "u-1", traits: ["ninth": "v"])
+        identity = await p.currentIdentity
+        XCTAssertNil(identity.traits?["k1"])
+        XCTAssertEqual(identity.traits?["ninth"], "v", "removing a trait makes room")
+
+        await p.flush()
+        let validator = try MiniSchemaValidator(schema: Fixtures.schemaData())
+        let errors = try validator.validate(WireCoding.encoder.encode(transport.sent[0]))
+        XCTAssertEqual(errors, [], errors.joined(separator: "\n"))
+    }
+
+    func testClampBringsAnOverfullStoredSetBackInsideTheContract() {
+        var stored = Dictionary(uniqueKeysWithValues: (0...Limits.maxTraits).map { ("k\($0)", "v") })
+        stored[""] = "v"
+        stored["bio"] = String(repeating: "x", count: Limits.traitValueMaxLength + 1)
+        let clamped = Validation.clamp(traits: stored)
+        XCTAssertEqual(clamped?.count, Limits.maxTraits)
+        XCTAssertNil(clamped?["bio"]); XCTAssertNil(clamped?[""])
+        XCTAssertNil(clamped?["k8"], "past the limit the alphabetically first keys stay")
+        XCTAssertNoThrow(try Validation.validate(traits: clamped ?? [:]))
+        XCTAssertNil(Validation.clamp(traits: ["": "v"]))
+        XCTAssertNil(Validation.clamp(traits: nil))
+    }
+
     func testStrictAnonymousNeverSendsTraits() async throws {
         let transport = StubTransport()
         let p = Fixtures.pipeline(transport: transport, privacy: .strictAnonymous)
