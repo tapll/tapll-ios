@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0
+
+### Changed
+- **`$session_end` is sent when the app goes to the background**, right after `$background` and in the same
+  flush, inside a background task, with a new `duration_ms` property. Before, it was sent only at the next launch
+  after 30 minutes idle: hours late, or never for an app that was not opened again.
+- The 30-minute rule is unchanged. A return within 30 minutes keeps the same session id (no `$session_start`),
+  and the server reopens the session, so its end and duration come from the last `$session_end`. After 30 minutes a
+  new session starts, and the old one gets no second `$session_end` unless an event arrived after the first.
+- Requires a server that reopens a session on a later event; on an older server a return within 30 minutes leaves
+  that session's row in an inconsistent state.
+
 ## 0.8.0
 
 ### Fixed

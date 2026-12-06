@@ -22,9 +22,9 @@ Nazwa musi pochodzić z `AutoEventName`. Klient nigdy nie może wysłać `$…` 
 | `$app_install` | razem z `$first_open` | `reinstall` (bool — była już tożsamość w Keychain) | [x] |
 | `$app_update` | zmiana `app_version`/`app_build` względem zapisanych | `previous_version`, `previous_build` | [x] |
 | `$session_start` | start nowej sesji (zimny start, rotacja po 30 min bezczynności, powrót z tła po timeout) | — | [x] |
-| `$session_end` | zamknięcie poprzedniej sesji; `timestamp` = `lastActivityAt`, nie „teraz” | — | [x] |
+| `$session_end` | **od 0.9.0 przy wejściu w tło** (zaraz po `$background`, w tym samym flushu w background tasku), wstępnie: powrót w ciągu 30 min zostawia ten sam `session_id` bez `$session_start`, a serwer otwiera sesję ponownie na jej następnym evencie; liczy się ostatni `$session_end`. Przy rotacji po timeoucie drugi `$session_end` nie idzie, chyba że po tamtym był jakiś event (flaga `endSent` w snapshocie sesji, kasowana przez każdy `touch`). Również przy rotacji bez wcześniejszego końca, `reset()` i `willTerminate`. `timestamp` = `lastActivityAt`, nie „teraz” (poza `reset`/`willTerminate`). Wcześniej szedł dopiero przy następnym uruchomieniu po 30 min: 3–14 h spóźnienia albo nigdy (PRO-1) | `duration_ms` (= `timestamp` − start sesji) | [x] |
 | `$foreground` | powrót do aktywności w tej samej sesji | — | [x] |
-| `$background` | wejście w tło (poprzedzone flushem) | — | [x] |
+| `$background` | wejście w tło, razem z `$session_end` wysyłany flushem w background tasku | — | [x] |
 | `$screen_view` | `Tapll.screen(_:)` / `.trackScreen` / swizzling `viewDidAppear` | `screen` = nazwa; opcjonalne właściwości wywołania | [x] |
 | `$deep_link` | `Tapll.handleDeepLink(url)` | `url_scheme`, `host`, `path` — **nigdy** query ani fragment (PII) | [x] |
 | `$review_requested` | `Tapll.reviewRequested(source:)` — aplikacja właśnie wywołała `requestReview()` (0.7.0) | `source` (identyfikator snake_case) | [x] |

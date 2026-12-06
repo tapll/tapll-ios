@@ -144,6 +144,59 @@ final class PipelineTests: XCTestCase {
         XCTAssertEqual(names.filter { $0 == "$session_start" }.count, 2)
     }
 
+    func testBackgroundSendsSessionEndAndFlushesAtOnce() async {
+        let clock = TestClock()
+        let transport = StubTransport()
+        let p = Fixtures.pipeline(clock: clock, transport: transport)
+        await p.start(hadPersistentIdentity: false)
+        let sid = await p.currentSessionId
+        clock.advance(90)
+        await p.didEnterBackground()
+
+        let events = transport.sent.flatMap(\.events)
+        XCTAssertEqual(Array(events.map(\.name).suffix(2)), ["$background", "$session_end"], "sent by the background flush, no explicit flush()")
+        let end = events.last
+        XCTAssertEqual(end?.sessionId, sid)
+        XCTAssertEqual(end?.properties?["duration_ms"], .number(90_000))
+        let queued = await p.queuedEvents
+        XCTAssertTrue(queued.isEmpty)
+    }
+
+    func testReturnAfterTimeoutStartsANewSessionWithoutASecondEnd() async {
+        let clock = TestClock()
+        let transport = StubTransport()
+        let p = Fixtures.pipeline(clock: clock, transport: transport)
+        await p.start(hadPersistentIdentity: false)
+        let first = await p.currentSessionId
+        await p.didEnterBackground()
+        clock.advance(31 * 60)
+        await p.willEnterForeground()
+        let second = await p.currentSessionId
+        XCTAssertNotEqual(first, second)
+        await p.flush()
+        let events = transport.sent.flatMap(\.events)
+        XCTAssertEqual(events.filter { $0.name == "$session_end" && $0.sessionId == first }.count, 1,
+                       "already ended on background")
+        XCTAssertEqual(events.last?.name, "$session_start")
+        XCTAssertEqual(events.last?.sessionId, second)
+    }
+
+    func testActivityAfterTheBackgroundEndSendsTheEndAgainOnRotation() async {
+        let clock = TestClock()
+        let transport = StubTransport()
+        let p = Fixtures.pipeline(clock: clock, transport: transport)
+        await p.start(hadPersistentIdentity: false)
+        let first = await p.currentSessionId
+        await p.didEnterBackground()
+        clock.advance(60)
+        await p.track(name: "sync_done", properties: [:], role: nil, screen: nil)
+        clock.advance(31 * 60)
+        await p.willEnterForeground()
+        await p.flush()
+        let ends = transport.sent.flatMap(\.events).filter { $0.name == "$session_end" && $0.sessionId == first }
+        XCTAssertEqual(ends.count, 2, "the session was reopened by the later event, so it is ended again")
+    }
+
     /// Host apps call reset() on a cold launch before their own auth restores (Hook did); rotating there
     /// split the launch into two sessions, one holding $app_update and none of the screens.
     func testResetWithoutUserIdKeepsTheSession() async {
@@ -339,16 +392,17 @@ final class PipelineTests: XCTestCase {
         await p.start(hadPersistentIdentity: false)
         let session = await p.currentSessionId
         await p.didEnterBackground()
-        clock.advance(60)
+        clock.advance(29 * 60)
         await p.willEnterForeground()
         await p.flush()
 
         let same = await p.currentSessionId
-        XCTAssertEqual(same, session, "a minute in the background is not a new session")
+        XCTAssertEqual(same, session, "inside the 30-minute window it is the same session")
         let names = transport.sent.flatMap { $0.events.map(\.name) }
         XCTAssertEqual(names.filter { $0 == "$foreground" }.count, 1)
         XCTAssertEqual(names.filter { $0 == "$session_start" }.count, 1)
-        XCTAssertFalse(names.contains("$session_end"))
+        XCTAssertEqual(names.filter { $0 == "$session_end" }.count, 1, "ended provisionally on background, reopened by $foreground")
+        XCTAssertEqual(names.last, "$foreground")
     }
 
     func testTooLargeSplitsTheBatchInsteadOfDroppingIt() async {

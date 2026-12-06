@@ -2,8 +2,8 @@ import Foundation
 #if canImport(UIKit) && !os(watchOS)
 import UIKit
 
-/// Bridges UIApplication notifications into the pipeline. Background flush runs inside a background task
-/// (≈5 s budget); the server's session timeout is authoritative if the app is killed first.
+/// Bridges UIApplication notifications into the pipeline. The background flush (`$background` + `$session_end`)
+/// runs inside a background task (≈5 s budget); the server's session timeout is authoritative if it does not finish.
 @MainActor
 final class AppLifecycleObserver {
     private let pipeline: EventPipeline
