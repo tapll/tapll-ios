@@ -369,6 +369,26 @@ final class PipelineTests: XCTestCase {
         XCTAssertEqual(views[0].properties?["plan"], .string("strength"))
     }
 
+    func testIdenticalScreenViewWithinOneSecondIsDropped() async {
+        let transport = StubTransport()
+        let clock = TestClock()
+        let p = Fixtures.pipeline(clock: clock, transport: transport)
+        await p.start(hadPersistentIdentity: false)
+        await p.screen(name: "Paywall", properties: [:])
+        clock.advance(0.053)
+        await p.screen(name: "Paywall", properties: [:])  // dropped: same screen, 53 ms later
+        await p.screen(name: "Paywall", properties: ["plan": .string("pro")])  // other properties
+        clock.advance(1.0)
+        await p.screen(name: "Paywall", properties: ["plan": .string("pro")])  // 1 s later
+        await p.screen(name: "Home", properties: [:])
+        clock.advance(0.3)
+        await p.screen(name: "Paywall", properties: [:])  // last view was Home
+        await p.flush()
+
+        let views = transport.sent[0].events.filter { $0.name == "$screen_view" }
+        XCTAssertEqual(views.map(\.screen), ["Paywall", "Paywall", "Paywall", "Home", "Paywall"])
+    }
+
     func testDeepLinkReportsSchemeHostAndPathButNeverTheQuery() async {
         let transport = StubTransport()
         let p = Fixtures.pipeline(transport: transport)

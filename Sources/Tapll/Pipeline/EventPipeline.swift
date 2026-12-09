@@ -71,6 +71,10 @@ actor EventPipeline {
     /// Flags already exposed in `exposureSession`; a new session starts the set again.
     private var exposed: Set<String> = []
     private var exposureSession: String?
+    /// The last `$screen_view` sent, to drop an identical one repeated within `screenDedupeMs`.
+    private var lastScreen: (session: String, name: String, properties: [String: PropertyValue], feature: String?, at: Int64)?
+    /// SwiftUI `onAppear` and `viewDidAppear` fire again on re-layout, so one visit read as 2–3 views.
+    static let screenDedupeMs: Int64 = 1000
 
     /// StoreKit's answer, when it arrives after `configure`. The envelope reads the environment at
     /// flush time, so a batch built from here on carries it — including events queued before, which
@@ -218,7 +222,13 @@ actor EventPipeline {
             logger.log(.warning, "dropped screen \"\(name)\": \(error)")
             return
         }
-        var event = system(.screenView, sessionId: liveSessionId(), screen: name, properties: properties.isEmpty ? nil : properties)
+        let sid = liveSessionId()
+        let now = nowMs()
+        if let last = lastScreen, last.session == sid, last.name == name, last.properties == properties, last.feature == feature, now - last.at < Self.screenDedupeMs {
+            return
+        }
+        lastScreen = (sid, name, properties, feature, now)
+        var event = system(.screenView, sessionId: sid, screen: name, properties: properties.isEmpty ? nil : properties)
         if let feature {
             event.feature = feature
             event.role = .discovery
