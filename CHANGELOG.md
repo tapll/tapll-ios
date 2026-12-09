@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- An identical `$screen_view` (same screen, properties, feature and session) sent again within 1 s is dropped.
+  SwiftUI `onAppear` and `viewDidAppear` fire again on re-layout, so one visit was counted 2–3 times.
+
 ## 0.9.0
 
 ### Changed
